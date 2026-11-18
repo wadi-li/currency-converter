@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Конвертер валют</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --text: #1f2933; --muted: #6b7684; --line: #e1e5ea;
+    --accent: #2f6f8f; --accent-soft: #e6f0f4; --ok: #2e7d4f; --err: #b3412e; --err-soft: #fbecea;
+    --input: #ffffff; --shadow: 0 1px 2px rgba(0,0,0,.05);
+  }
+  [data-theme="dark"] {
+    --bg: #15191e; --card: #1d232a; --text: #e3e7eb; --muted: #95a0ab; --line: #2e363f;
+    --accent: #6fb1cf; --accent-soft: #1f3540; --ok: #6cc08f; --err: #e88b78; --err-soft: #3a2420;
+    --input: #161b20; --shadow: none;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 20px 16px 40px; }
+  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0; }
+  h2 { font-size: 16px; font-weight: 600; margin: 0 0 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+          padding: 18px; margin-bottom: 16px; box-shadow: var(--shadow); }
+  .grid { display: grid; gap: 12px; }
+  .conv { grid-template-columns: 1.2fr 1fr auto 1fr; align-items: end; }
+  .src { grid-template-columns: repeat(4, 1fr); }
+  label { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 4px; }
+  input, select { width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-radius: 7px;
+                  background: var(--input); color: var(--text); font: inherit; }
+  input:focus, select:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  button, .btn { padding: 9px 14px; border-radius: 7px; border: 1px solid var(--line); background: var(--card);
+           color: var(--text); font: inherit; cursor: pointer; text-decoration: none; display: inline-flex;
+           align-items: center; gap: 6px; white-space: nowrap; }
+  button:hover, .btn:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  [data-theme="dark"] button.primary { color: #10181d; }
+  button:disabled { opacity: .55; cursor: wait; }
+  .swap { height: 40px; width: 44px; justify-content: center; }
+  .tabs { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-bottom: 12px; }
+  .tabs button { border: 0; border-radius: 0; }
+  .tabs button.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .result { margin-top: 16px; padding: 14px 16px; background: var(--accent-soft); border-radius: 8px; }
+  .result .big { font-size: 26px; font-weight: 600; }
+  .result .sub { color: var(--muted); font-size: 13.5px; margin-top: 4px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .msg { margin-top: 10px; font-size: 13.5px; }
+  .msg.err { color: var(--err); background: var(--err-soft); padding: 8px 10px; border-radius: 6px; }
+  .msg.ok { color: var(--ok); }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12.5px; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .muted { color: var(--muted); }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .row input { max-width: 240px; }
+  .hist-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  td.nw { white-space: nowrap; }
+  .scroll { max-height: 460px; overflow: auto; }
+  .hidden { display: none !important; }
+  .x { border: 0; background: none; color: var(--muted); padding: 2px 6px; }
+  .x:hover { color: var(--err); }
+  a { color: var(--accent); }
+  @media (max-width: 760px) { .conv, .src { grid-template-columns: 1fr; } .swap { width: 100%; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Конвертер валют</h1>
+    <button id="theme" title="Переключить тему">Тёмная тема</button>
+  </header>
+
+  <section class="card">
+    <div class="grid conv">
+      <div><label for="amount">Сумма</label><input id="amount" type="text" inputmode="decimal" value="100"></div>
+      <div><label for="from">Из валюты</label><select id="from"></select></div>
+      <button class="swap" id="swap" title="Поменять местами">⇄</button>
+      <div><label for="to">В валюту</label><select id="to"></select></div>
+    </div>
+
+    <div style="margin-top:16px">
+      <div class="tabs">
+        <button id="tabRef" class="active">Биржевой / официальный курс</button>
+        <button id="tabBank">Курс банка (покупка / продажа)</button>
+      </div>
+      <div id="refBox" class="grid" style="grid-template-columns: 1fr">
+        <div><label for="refSrc">Источник</label><select id="refSrc"></select></div>
+      </div>
+      <div id="bankBox" class="grid src hidden">
+        <div><label for="country">Страна</label><select id="country"></select></div>
+        <div><label for="bank">Банк</label><select id="bank"></select></div>
+        <div><label for="mode">Вид обмена</label><select id="mode"></select></div>
+        <div><label>&nbsp;</label><button id="compareBtn" style="width:100%">Сравнить банки страны</button></div>
+      </div>
+    </div>
+
+    <div class="result">
+      <div class="big" id="resBig">—</div>
+      <div class="sub" id="resSub">Нажмите «Обновить курс», чтобы загрузить актуальные данные.</div>
+    </div>
+    <div id="msg" class="msg"></div>
+
+    <div class="actions">
+      <button class="primary" id="refresh">Обновить курс</button>
+      <a class="btn" id="chartBank" target="_blank" rel="noopener">График динамики — Банки.ру</a>
+      <a class="btn" id="chartInv" target="_blank" rel="noopener">График пары — Investing.com</a>
+    </div>
+  </section>
+
+  <section class="card" id="ratesCard">
+    <h2 id="ratesTitle">Курсы источника</h2>
+    <div id="ratesInfo" class="muted" style="font-size:13px;margin-bottom:8px"></div>
+    <div class="scroll"><table id="ratesTbl"></table></div>
+  </section>
+
+  <section class="card">
+    <div class="hist-head">
+      <h2 style="margin:0">История запрошенных курсов</h2>
+      <div class="row">
+        <input id="hq" placeholder="Фильтр: валюта, источник, дата">
+        <button id="hShow">Показать</button>
+        <a class="btn" href="/api/history.csv">Экспорт CSV</a>
+        <button id="hClear">Очистить</button>
+      </div>
+    </div>
+    <div class="scroll"><table id="histTbl"></table></div>
+    <div id="hInfo" class="muted" style="font-size:13px;margin-top:8px"></div>
+  </section>
+</div>
+
+<script>
+const NAMES = {USD:"Доллар США", UAH:"Гривна", RUB:"Российский рубль", BYN:"Белорусский рубль",
+  KZT:"Тенге", EUR:"Евро", SGD:"Сингапурский доллар", CNY:"Китайский юань", PLN:"Польский злотый"};
+const MODE_NAMES = {cash:"Наличные", cashless:"Безналичные", card:"По карте"};
+const $ = id => document.getElementById(id);
+let CAT = null, kind = "ref", current = null;   // current — загруженные курсы выбранного источника
+
+// ---------- тема
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  $("theme").textContent = t === "dark" ? "Светлая тема" : "Тёмная тема";
+  localStorage.setItem("cc-theme", t);
+}
+$("theme").onclick = () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+setTheme(localStorage.getItem("cc-theme") || "light");
+
+// ---------- утилиты
+const parseAmount = s => { const v = parseFloat(String(s).replace(/\s/g, "").replace(",", ".")); return isFinite(v) ? v : NaN; };
+function fmt(v, d) {
+  if (v == null || !isFinite(v)) return "—";
+  if (d == null) d = Math.abs(v) >= 100 ? 2 : Math.abs(v) >= 1 ? 4 : 6;
+  return v.toLocaleString("ru-RU", {minimumFractionDigits: 0, maximumFractionDigits: d});
+}
+function msg(text, cls) { const m = $("msg"); m.textContent = text || ""; m.className = "msg " + (cls || ""); }
+async function api(url, opts) {
+  const r = await fetch(url, opts);
+  const j = await r.json().catch(() => ({error: "некорректный ответ сервера"}));
+  if (!r.ok || j.error) throw new Error(j.error || ("HTTP " + r.status));
+  return j;
+}
+function opt(sel, items, keep) {
+  const old = sel.value;
+  sel.innerHTML = items.map(i => `<option value="${i.id}">${i.name}</option>`).join("");
+  if (keep && [...sel.options].some(o => o.value === old)) sel.value = old;
+}
+
+// ---------- параметры текущего источника
+function params() {
+  if (kind === "ref") return {kind, src: $("refSrc").value};
+  return {kind, country: $("country").value, bank: $("bank").value, mode: $("mode").value};
+}
+const pkey = p => JSON.stringify(p);
+
+// ---------- расчёт
+// Справочный: per_usd[X] = единиц X за 1 USD.  Банк: buy/sell в местной валюте за 1 единицу.
+function compute(d, from, to, amount) {
+  if (from === to) return {rate: 1, result: amount, detail: "одна и та же валюта"};
+  if (d.kind === "ref") {
+    const a = d.per_usd[from], b = d.per_usd[to];
+    if (!a || !b) throw new Error(`Источник не публикует курс ${!a ? from : to}`);
+    const rate = b / a;
+    return {rate, result: amount * rate, detail: `средний курс: 1 ${from} = ${fmt(rate)} ${to}`};
+  }
+  const L = d.local, R = d.rates, parts = [];
+  let local;
+  if (from === L) local = amount;
+  else {
+    if (!R[from]) throw new Error(`Банк не котирует ${from} в выбранном режиме`);
+    local = amount * R[from].buy;
+    parts.push(`банк покупает ${from} по ${fmt(R[from].buy)} ${L}`);
+  }
+  let result;
+  if (to === L) result = local;
+  else {
+    if (!R[to]) throw new Error(`Банк не котирует ${to} в выбранном режиме`);
+    result = local / R[to].sell;
+    parts.push(`банк продаёт ${to} по ${fmt(R[to].sell)} ${L}`);
+  }
+  if (from !== L && to !== L) parts.push(`кросс-курс через ${L}`);
+  return {rate: result / amount, result, detail: parts.join("; ")};
+}
+
+function render() {
+  const from = $("from").value, to = $("to").value, amount = parseAmount($("amount").value);
+  updateCharts(from, to);
+  if (!current || current.key !== pkey(params())) {
+    $("resBig").textContent = "—";
+    $("resSub").textContent = "Курсы для выбранного источника ещё не загружены — нажмите «Обновить курс».";
+    return null;
+  }
+  if (!(amount > 0)) { $("resBig").textContent = "—"; $("resSub").textContent = "Введите сумму больше нуля."; return null; }
+  try {
+    const c = compute(current.data, from, to, amount);
+    $("resBig").textContent = `${fmt(amount, 2)} ${from} = ${fmt(c.result, 2)} ${to}`;
+    $("resSub").textContent = `1 ${from} = ${fmt(c.rate)} ${to} · ${c.detail} · ${current.data.source}, курс на ${current.data.date || "—"}`;
+    msg("");
+    return c;
+  } catch (e) {
+    $("resBig").textContent = "—";
+    $("resSub").textContent = current.data.source;
+    msg(e.message, "err");
+    return null;
+  }
+}
+
+function renderRates() {
+  const d = current && current.data;
+  if (!d) { $("ratesTbl").innerHTML = ""; $("ratesInfo").textContent = ""; return; }
+  const from = $("from").value;
+  $("ratesTitle").textContent = "Курсы источника: " + d.source;
+  const link = d.url ? ` · <a href="${d.url}" target="_blank" rel="noopener">страница источника</a>` : "";
+  $("ratesInfo").innerHTML = `Дата курса: ${d.date || "—"} · загружено: ${d.fetched_at}${d.note ? " · " + d.note : ""}${link}`;
+  if (d.kind === "ref") {
+    const rows = CAT.currencies.filter(c => c !== from).map(c => {
+      const a = d.per_usd[from], b = d.per_usd[c];
+      const v = a && b ? b / a : null, inv = a && b ? a / b : null;
+      return `<tr><td>${c}</td><td class="muted">${NAMES[c]}</td><td class="n">${fmt(v)}</td><td class="n">${fmt(inv)}</td></tr>`;
+    }).join("");
+    $("ratesTbl").innerHTML = `<tr><th>Валюта</th><th></th><th class="n">1 ${from} =</th><th class="n">1 ед. = ${from}</th></tr>` + rows;
+  } else {
+    const codes = Object.keys(d.rates);
+    const rows = codes.length ? codes.map(c => `<tr><td>${c}</td><td class="muted">${NAMES[c] || ""}</td>
+      <td class="n">${fmt(d.rates[c].buy)}</td><td class="n">${fmt(d.rates[c].sell)}</td>
+      <td class="n muted">${d.rates[c].n > 1 ? d.rates[c].n + " отд." : ""}</td></tr>`).join("")
+      : `<tr><td colspan="5" class="muted">Банк не публикует курсы в этом режиме.</td></tr>`;
+    $("ratesTbl").innerHTML = `<tr><th>Валюта</th><th></th><th class="n">Банк покупает, ${d.local}</th>
+      <th class="n">Банк продаёт, ${d.local}</th><th class="n"></th></tr>` + rows;
+  }
+}
+
+// ---------- загрузка курса (по запросу) + запись в историю
+async function refresh(save = true) {
+  const p = params(), btn = $("refresh");
+  btn.disabled = true; msg("Загрузка курса…");
+  try {
+    const qs = new URLSearchParams({...p, refresh: "1"});
+    const d = await api("/api/rates?" + qs);
+    current = {key: pkey(p), data: d};
+    renderRates();
+    const c = render();
+    if (c && save) {
+      const from = $("from").value, to = $("to").value, amount = parseAmount($("amount").value);
+      await api("/api/history", {method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({amount, from_cur: from, to_cur: to, result: c.result, rate: c.rate, kind: d.kind,
+          source: d.source, country: p.country || "", bank: p.bank || "", mode: p.mode || "",
+          rate_date: d.date || "", details: c.detail})});
+      msg("Курс обновлён и сохранён в историю.", "ok");
+      loadHistory();
+    } else if (c) msg("Курс обновлён.", "ok");
+  } catch (e) {
+    current = null; renderRates(); render();
+    msg("Не удалось получить курс: " + e.message, "err");
+  } finally { btn.disabled = false; }
+}
+
+// ---------- сравнение банков страны
+async function compareBanks() {
+  const country = CAT.countries.find(c => c.id === $("country").value);
+  const mode = $("mode").value, from = $("from").value, to = $("to").value, amount = parseAmount($("amount").value);
+  $("compareBtn").disabled = true; msg("Запрашиваю курсы банков…");
+  $("ratesTitle").textContent = `Сравнение банков: ${country.name}, ${MODE_NAMES[mode].toLowerCase()}`;
+  $("ratesInfo").textContent = `${fmt(amount, 2)} ${from} → ${to}`;
+  const res = await Promise.all(country.banks.map(async b => {
+    try {
+      const d = await api("/api/rates?" + new URLSearchParams({kind: "bank", country: country.id, bank: b.id, mode, refresh: "1"}));
+      const c = compute(d, from, to, amount);
+      return {b, d, c};
+    } catch (e) { return {b, err: e.message}; }
+  }));
+  const ok = res.filter(r => r.c).sort((x, y) => y.c.result - x.c.result);
+  const best = ok.length ? ok[0].c.result : null;
+  $("ratesTbl").innerHTML = `<tr><th>Банк</th><th class="n">Результат, ${to}</th><th class="n">1 ${from} = ${to}</th><th>Детали</th></tr>` +
+    [...ok, ...res.filter(r => !r.c)].map(r => r.c
+      ? `<tr><td>${r.b.name}${r.c.result === best ? " <span class='muted'>(лучший)</span>" : ""}</td><td class="n">${fmt(r.c.result, 2)}</td>
+         <td class="n">${fmt(r.c.rate)}</td><td class="muted">${r.c.detail}; курс на ${r.d.date}</td></tr>`
+      : `<tr><td>${r.b.name}</td><td class="n">—</td><td class="n">—</td><td class="muted">${r.err}</td></tr>`).join("");
+  for (const r of ok) {
+    await api("/api/history", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({amount, from_cur: from, to_cur: to, result: r.c.result, rate: r.c.rate, kind: "bank",
+        source: r.d.source, country: country.id, bank: r.b.id, mode, rate_date: r.d.date || "", details: r.c.detail})});
+  }
+  loadHistory();
+  msg(ok.length ? `Получены курсы ${ok.length} из ${res.length} банков, сохранены в историю.` : "Ни один банк не котирует эту пару в выбранном режиме.", ok.length ? "ok" : "err");
+  $("compareBtn").disabled = false;
+}
+
+// ---------- графики динамики
+function updateCharts(from, to) {
+  const cur = from !== "RUB" ? from : to;
+  $("chartBank").href = `https://www.banki.ru/products/currency/${cur.toLowerCase()}/`;
+  $("chartBank").textContent = `Динамика ${cur}/RUB — Банки.ру`;
+  $("chartInv").href = `https://ru.investing.com/currencies/${from.toLowerCase()}-${to.toLowerCase()}`;
+  $("chartInv").textContent = `График ${from}/${to} — Investing.com`;
+  $("chartBank").classList.toggle("hidden", from === "RUB" && to === "RUB");
+  $("chartInv").classList.toggle("hidden", from === to);
+}
+
+// ---------- история
+async function loadHistory() {
+  try {
+    const q = $("hq").value.trim();
+    const rows = await api("/api/history?" + new URLSearchParams({limit: 1000, q}));
+    $("histTbl").innerHTML = `<tr><th>Дата и время</th><th class="n">Сумма</th><th>Пара</th><th class="n">Результат</th>
+      <th class="n">Курс</th><th>Источник</th><th>Дата курса</th><th></th></tr>` +
+      (rows.length ? rows.map(r => `<tr><td class="nw">${r.ts}</td><td class="n nw">${fmt(r.amount, 2)}</td><td class="nw">${r.from_cur} → ${r.to_cur}</td>
+        <td class="n nw">${fmt(r.result, 2)}</td><td class="n">${fmt(r.rate)}</td>
+        <td>${r.source}<div class="muted" style="font-size:12px">${r.details || ""}</div></td><td>${r.rate_date || ""}</td>
+        <td><button class="x" title="Удалить запись" data-id="${r.id}">✕</button></td></tr>`).join("")
+        : `<tr><td colspan="8" class="muted">История пуста.</td></tr>`);
+    $("hInfo").textContent = rows.length ? `Показано записей: ${rows.length}` : "";
+  } catch (e) { $("hInfo").textContent = "Ошибка загрузки истории: " + e.message; }
+}
+$("histTbl").onclick = async e => {
+  const id = e.target.dataset && e.target.dataset.id;
+  if (!id) return;
+  await api("/api/history/delete", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({id})});
+  loadHistory();
+};
+$("hShow").onclick = loadHistory;
+$("hq").onkeydown = e => { if (e.key === "Enter") loadHistory(); };
+$("hClear").onclick = async () => {
+  if (!confirm("Удалить всю историю запросов?")) return;
+  await api("/api/history/clear", {method: "POST"}); loadHistory();
+};
+
+// ---------- выбор источника
+function fillBanks() {
+  const c = CAT.countries.find(x => x.id === $("country").value);
+  opt($("bank"), c.banks, true);
+  opt($("mode"), c.modes, true);
+}
+function setKind(k) {
+  kind = k;
+  $("tabRef").classList.toggle("active", k === "ref");
+  $("tabBank").classList.toggle("active", k === "bank");
+  $("refBox").classList.toggle("hidden", k !== "ref");
+  $("bankBox").classList.toggle("hidden", k !== "bank");
+  sourceChanged();
+}
+function sourceChanged() { current = null; renderRates(); render(); }
+
+$("tabRef").onclick = () => setKind("ref");
+$("tabBank").onclick = () => setKind("bank");
+$("refSrc").onchange = sourceChanged;
+$("country").onchange = () => { fillBanks(); sourceChanged(); };
+$("bank").onchange = sourceChanged;
+$("mode").onchange = sourceChanged;
+$("compareBtn").onclick = compareBanks;
+$("refresh").onclick = () => refresh(true);
+$("amount").oninput = render;
+$("amount").onkeydown = e => { if (e.key === "Enter") refresh(true); };
+$("from").onchange = $("to").onchange = () => { render(); renderRates(); };
+$("swap").onclick = () => { const a = $("from").value; $("from").value = $("to").value; $("to").value = a; render(); renderRates(); };
+
+(async function init() {
+  CAT = await api("/api/catalog");
+  const cur = CAT.currencies.map(c => ({id: c, name: `${c} — ${NAMES[c]}`}));
+  opt($("from"), cur); opt($("to"), cur);
+  $("from").value = "USD"; $("to").value = "RUB";
+  opt($("refSrc"), CAT.ref);
+  opt($("country"), CAT.countries.map(c => ({id: c.id, name: `${c.name} (${c.local})`})));
+  fillBanks();
+  render();
+  loadHistory();
+})().catch(e => msg("Ошибка запуска: " + e.message, "err"));
+</script>
+</body>
+</html>
