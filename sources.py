@@ -16,6 +16,8 @@ import html
 import json
 import re
 import statistics
+import threading
+import time
 import urllib.request
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
@@ -232,6 +234,7 @@ UA_BANKS = {
     "ukreximbank": "Укрэксимбанк",
     "pumb": "ПУМБ",
     "aval": "Райффайзен Банк",
+    "monobank": "monobank",
 }
 UA_MODES = {"cash": "cash", "card": "card"}
 _UA_CODES = ["USD", "EUR", "PLN", "CNY"]
@@ -243,8 +246,25 @@ def _minfin_page(code):
     return {x.get("slug"): x for x in d.get("data", [])}
 
 
-def bank_ua(bank, mode):
-    key = UA_MODES[mode]
+_ISO_NUM = {840: "USD", 980: "UAH", 643: "RUB", 933: "BYN", 398: "KZT", 978: "EUR",
+            702: "SGD", 156: "CNY", 985: "PLN"}
+_mono_cache = {"t": 0.0, "data": None}
+_mono_lock = threading.Lock()
+
+
+def _mono_api():
+    """Публичный API monobank. Лимит — 1 запрос в 5 минут, поэтому ответ кэшируется."""
+    with _mono_lock:
+        if _mono_cache["data"] is not None and time.time() - _mono_cache["t"] < 300:
+            return _mono_cache["data"]
+        d = http_json("https://api.monobank.ua/bank/currency")
+        if not isinstance(d, list):
+            raise ValueError("monobank: " + str(d.get("errorDescription", d) if isinstance(d, dict) else d))
+        _mono_cache.update(t=time.time(), data=d)
+        return d
+
+
+def _minfin_bank(bank, key):
     with ThreadPoolExecutor(4) as ex:
         pages = dict(zip(_UA_CODES, ex.map(_minfin_page, _UA_CODES)))
     rates, date = {}, now_str()
@@ -254,6 +274,44 @@ def bank_ua(bank, mode):
         if b_ and s_:
             rates[code] = {"buy": b_, "sell": s_, "n": 1}
             date = (v.get("date") or date)[:16].replace("T", " ")
+    return rates, date
+
+
+def bank_mono(mode):
+    if mode != "card":
+        raise ValueError("monobank работает только с картами — выберите вид обмена «По карте»")
+    try:
+        data = _mono_api()
+    except Exception as e:  # лимит API или сеть — берём курс monobank из Минфина
+        rates, date = _minfin_bank("monobank", "card")
+        if not rates:
+            raise ValueError(f"API monobank недоступен ({e}), в Минфине курсов monobank нет")
+        return {"kind": "bank", "local": "UAH", "rates": rates, "date": date,
+                "note": "monobank через Минфин Украины (API monobank временно недоступен)",
+                "url": "https://www.monobank.ua/rates"}
+    rates, cross, ts = {}, [], 0
+    for x in data:
+        a, b = _ISO_NUM.get(x.get("currencyCodeA")), x.get("currencyCodeB")
+        if not a or b != 980 or a == "UAH":
+            continue
+        ts = max(ts, x.get("date") or 0)
+        if x.get("rateBuy") and x.get("rateSell"):
+            rates[a] = {"buy": float(x["rateBuy"]), "sell": float(x["rateSell"]), "n": 1}
+        elif x.get("rateCross"):
+            rates[a] = {"buy": float(x["rateCross"]), "sell": float(x["rateCross"]), "n": 1}
+            cross.append(a)
+    note = "Открытый API monobank (api.monobank.ua), курсы по карте"
+    if cross:
+        note += "; для " + ", ".join(sorted(cross)) + " банк публикует единый кросс-курс без разделения на покупку и продажу"
+    date = datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M") if ts else now_str()
+    return {"kind": "bank", "local": "UAH", "rates": rates, "date": date, "note": note,
+            "url": "https://www.monobank.ua/rates"}
+
+
+def bank_ua(bank, mode):
+    if bank == "monobank":
+        return bank_mono(mode)
+    rates, date = _minfin_bank(bank, UA_MODES[mode])
     return {"kind": "bank", "local": "UAH", "rates": rates, "date": date,
             "note": "Минфин Украины (minfin.com.ua)", "url": "https://minfin.com.ua/currency/banks/"}
 

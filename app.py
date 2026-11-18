@@ -30,6 +30,7 @@ DB_PATH = os.path.join(BASE, "history.sqlite")
 INDEX_PATH = os.path.join(BASE, "index.html")
 HOST = "127.0.0.1"
 PORT = 8765
+INDEX_HTML = None  # Android: страница передаётся из ресурсов приложения
 
 _cache = {}
 _cache_lock = threading.Lock()
@@ -163,6 +164,8 @@ class Handler(BaseHTTPRequestHandler):
         p = {k: v[0] for k, v in parse_qs(u.query).items()}
         try:
             if u.path in ("/", "/index.html"):
+                if INDEX_HTML is not None:
+                    return self.send(200, INDEX_HTML.encode("utf-8"), "text/html; charset=utf-8")
                 with open(INDEX_PATH, "rb") as f:
                     return self.send(200, f.read(), "text/html; charset=utf-8")
             if u.path == "/api/catalog":
@@ -211,6 +214,19 @@ def free_port(start):
             except OSError:
                 continue
     raise RuntimeError("нет свободного порта")
+
+
+def start_background(db_path=None, index_html=None, port=PORT):
+    """Запуск сервера в фоновом потоке (используется Android-приложением). Возвращает адрес."""
+    global DB_PATH, INDEX_HTML
+    if db_path:
+        DB_PATH = db_path
+    if index_html is not None:
+        INDEX_HTML = index_html
+    db_init()
+    srv = ThreadingHTTPServer((HOST, free_port(port)), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return f"http://{HOST}:{srv.server_address[1]}/"
 
 
 def main():

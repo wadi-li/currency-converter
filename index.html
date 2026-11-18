@@ -64,6 +64,19 @@
   .x:hover { color: var(--err); }
   a { color: var(--accent); }
   @media (max-width: 760px) { .conv, .src { grid-template-columns: 1fr; } .swap { width: 100%; } }
+  @media (max-width: 600px) {
+    .wrap { padding: 12px 10px 28px; }
+    .card { padding: 14px 12px; }
+    .tabs { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+    .tabs button { white-space: normal; justify-content: center; text-align: center; line-height: 1.25; }
+    .actions > * { flex: 1 1 100%; justify-content: center; white-space: normal; text-align: center; }
+    .row > * { flex: 1 1 0; justify-content: center; padding-left: 6px; padding-right: 6px; }
+    .row input { max-width: none; flex: 1 1 100%; }
+    #histTbl { min-width: 760px; }
+    .result .big { font-size: 22px; overflow-wrap: anywhere; }
+    table { font-size: 12.5px; }
+    th, td { padding: 6px 5px; }
+  }
 </style>
 </head>
 <body>
@@ -143,6 +156,7 @@ function setTheme(t) {
   document.documentElement.dataset.theme = t;
   $("theme").textContent = t === "dark" ? "Светлая тема" : "Тёмная тема";
   localStorage.setItem("cc-theme", t);
+  if (window.AndroidApp) AndroidApp.setDark(t === "dark");  // цвет системных панелей в Android-версии
 }
 $("theme").onclick = () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
 setTheme(localStorage.getItem("cc-theme") || "light");
