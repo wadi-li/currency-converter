@@ -230,11 +230,11 @@ def bank_ru(bank, mode):
 
 UA_BANKS = {
     "privatbank": "Приватбанк",
-    "oschadbank": "Ощадбанк",
-    "ukreximbank": "Укрэксимбанк",
-    "pumb": "ПУМБ",
-    "aval": "Райффайзен Банк",
     "monobank": "monobank",
+    "oschadbank": "Ощадбанк",
+    "pumb": "ПУМБ",
+    "ukreximbank": "Укрэксимбанк",
+    "aval": "Райффайзен Банк",
 }
 UA_MODES = {"cash": "cash", "card": "card"}
 _UA_CODES = ["USD", "EUR", "PLN", "CNY"]

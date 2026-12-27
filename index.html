@@ -19,6 +19,13 @@
   body { margin: 0; background: var(--bg); color: var(--text);
          font: 15px/1.45 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
   .wrap { max-width: 1080px; margin: 0 auto; padding: 20px 16px 40px; }
+  .btn.download { background: #0071C5; color: white; border-color: #0071C5; }
+  .btn.donate { background: #D4AF37; color: #202020; border-color: #D4AF37; }
+  .download, .donate { justify-content: center; border-radius: 9px; }
+  .download small { display: block; font-weight: 400; }
+  .download strong { font-size: 16px; }
+  .card { width: 100%; min-width: 0; }
+  .favorites { margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
   header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
   h1 { font-size: 20px; font-weight: 600; margin: 0; }
   h2 { font-size: 16px; font-weight: 600; margin: 0 0 12px; }
@@ -98,7 +105,7 @@
 <body>
 <div class="wrap">
   <header>
-    <h1>Конвертер валют</h1>
+    <div><h1>Конвертер валют</h1><small class="muted" id="version"></small></div>
     <button id="theme" title="Переключить тему">Тёмная тема</button>
   </header>
 
@@ -126,6 +133,8 @@
       </div>
     </div>
 
+    <div class="favorites" id="favorites" aria-label="Избранные банки Украины"></div>
+
     <div class="result">
       <div class="big" id="resBig">—</div>
       <div class="sub" id="resSub">Нажмите «Обновить курс», чтобы загрузить актуальные данные.</div>
@@ -134,6 +143,9 @@
 
     <div class="actions">
       <button class="primary" id="refresh">Обновить курс</button>
+      <a class="btn download" href="https://github.com/wadi-li/currency-converter/releases/latest/download/CurrencyConverter.apk" target="_blank" rel="noopener">
+        <span aria-hidden="true">⬇</span><span><strong>Скачать приложение для Android</strong><small>APK</small></span>
+      </a>
       <a class="btn" id="chartBank" target="_blank" rel="noopener">График динамики — Банки.ру</a>
       <a class="btn" id="chartInv" target="_blank" rel="noopener">График пары — Investing.com</a>
     </div>
@@ -157,6 +169,11 @@
     </div>
     <div class="scroll"><table id="histTbl"></table></div>
     <div id="hInfo" class="muted" style="font-size:13px;margin-top:8px"></div>
+  </section>
+  <section class="card" id="donateCard">
+    <h2>Поддержать разработку</h2>
+    <p class="muted">Конвертер доступен бесплатно. Поддержать развитие можно добровольным взносом через Т-Банк.</p>
+    <div class="favorites"><a class="btn donate" href="https://github.com/wadi-li/currency-converter/blob/main/.github/donate-qr.png" target="_blank" rel="noopener"><span aria-hidden="true">💵</span> Открыть QR-код для поддержки</a></div>
   </section>
 </div>
 
@@ -382,6 +399,25 @@ function fillBanks() {
   opt($("bank"), c.banks, true);
   opt($("mode"), c.modes, true);
 }
+const UA_FAVORITES = ["privatbank", "monobank", "oschadbank", "pumb"];
+function initFavorites() {
+  const ua = CAT.countries.find(c => c.id === "UA");
+  for (const id of UA_FAVORITES) {
+    const bank = ua.banks.find(b => b.id === id);
+    if (!bank) continue;
+    const button = document.createElement("button");
+    button.textContent = bank.name;
+    button.type = "button";
+    button.onclick = () => {
+      $("country").value = "UA";
+      fillBanks();
+      $("bank").value = id;
+      if (id === "monobank") $("mode").value = "card";
+      setKind("bank");
+    };
+    $("favorites").appendChild(button);
+  }
+}
 function setKind(k) {
   kind = k;
   $("tabRef").classList.toggle("active", k === "ref");
@@ -407,12 +443,14 @@ $("swap").onclick = () => { const a = $("from").value; $("from").value = $("to")
 
 (async function init() {
   CAT = await api("/api/catalog");
+  $("version").textContent = "Версия " + CAT.version;
   const cur = CAT.currencies.map(c => ({id: c, name: `${c} — ${NAMES[c]}`}));
   opt($("from"), cur); opt($("to"), cur);
   $("from").value = "USD"; $("to").value = "RUB";
   opt($("refSrc"), CAT.ref);
   opt($("country"), CAT.countries.map(c => ({id: c.id, name: `${c.name} (${c.local})`})));
   fillBanks();
+  initFavorites();
   render();
   loadHistory();
 })().catch(e => msg("Ошибка запуска: " + e.message, "err"));

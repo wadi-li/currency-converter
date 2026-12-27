@@ -18,8 +18,8 @@ android {
         applicationId = "io.github.wadili.currency"
         minSdk = 24
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = shared.resolve("app.py").readLines().first { it.startsWith("VERSION = ") }.substringAfter(34.toChar()).substringBefore(34.toChar())
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 
