@@ -26,6 +26,8 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BASE)
 import sources  # noqa: E402
 
+VERSION = "1.2.0"
+
 DB_PATH = os.path.join(BASE, "history.sqlite")
 INDEX_PATH = os.path.join(BASE, "index.html")
 HOST = "127.0.0.1"
@@ -136,7 +138,7 @@ def get_rates(params, refresh):
 # ------------------------------------------------------------------ HTTP
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "CurrencyConverter/1.0"
+    server_version = "CurrencyConverter/" + VERSION
 
     def log_message(self, fmt, *args):  # тихий журнал
         pass
@@ -169,7 +171,7 @@ class Handler(BaseHTTPRequestHandler):
                 with open(INDEX_PATH, "rb") as f:
                     return self.send(200, f.read(), "text/html; charset=utf-8")
             if u.path == "/api/catalog":
-                return self.send(200, sources.catalog())
+                return self.send(200, {**sources.catalog(), "version": VERSION})
             if u.path == "/api/rates":
                 return self.send(200, get_rates(p, p.get("refresh") == "1"))
             if u.path == "/api/history":
